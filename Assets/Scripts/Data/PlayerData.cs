@@ -9,6 +9,10 @@ public class PlayerData : MonoBehaviour
     public int money = 25000; // Стартовый баланс 25 000 ₽ (баланс 4.0, раздел 1)
     public int totalSalesCount = 0;
     public List<CarInstance> garage = new List<CarInstance>();
+    [Header("Обучение")]
+    public bool tutorialStarted;
+    public bool tutorialFinished;
+    public int tutorialStep;
 
     [Header("Уровни прокачки")]
     public int diagnostLevel = 0;   // 0-4

@@ -71,6 +71,9 @@ public class HaggleManager : MonoBehaviour
     private readonly List<string> _messages = new List<string>();
     private HaggleSession _session;
     private CarInstance _currentCar;
+    public Button btnSoftPublic => btnSoft;
+    public Button btnAcceptPublic => btnAccept;
+    public int CurrentOffer => _session != null ? _session.currentOffer : 0;
 
     private void Awake()
     {
@@ -177,6 +180,17 @@ public class HaggleManager : MonoBehaviour
 
         AddMessage($"Вы: {(aggressive ? "Маловато, подумай" : "Может, дороже?")}");
 
+        bool tutorialTrade = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished
+            && PlayerData.Instance.tutorialStep == 6 && !aggressive;
+        if (tutorialTrade)
+        {
+            _session.currentOffer = 16200;
+            _session.patienceLeft = 0;
+            AddMessage($"{_session.buyerName}: Ладно, {_session.currentOffer:N0} ₽.");
+            Refresh();
+            return;
+        }
+
         var result = Haggle(_session, aggressive);
         switch (result)
         {
@@ -199,7 +213,9 @@ public class HaggleManager : MonoBehaviour
         if (_session == null || _session.finished) return;
 
         // BALANCE.md, 12.3: перед завершением сделки возможен сюрприз — срез цены на 8–18%.
-        int finalPrice = ApplySurprise(_session.currentOffer, out float cut);
+        bool tutorial = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished;
+        int finalPrice = tutorial ? _session.currentOffer : ApplySurprise(_session.currentOffer, out _);
+        float cut = 0f;
         if (cut > 0f)
             AddMessage($"Покупатель нашёл мелочь: -{Mathf.RoundToInt(cut * 100)}%.");
 
@@ -214,8 +230,13 @@ public class HaggleManager : MonoBehaviour
 
     private void CompleteSale(int finalPrice)
     {
+        int reputationBefore = PlayerData.Instance.ReputationLevel;
+        if (finalPrice - _currentCar.buyPrice - _currentCar.totalRepairPaid < 0)
+            TutorialManager.Instance?.ShowHintOnce("first-sale-loss", "Минус бывает: машина оказалась хуже, чем казалось. Диагност снижает такой риск.");
         PlayerData.Instance.money += finalPrice;
         PlayerData.Instance.totalSalesCount++;
+        if (PlayerData.Instance.ReputationLevel > reputationBefore)
+            TutorialManager.Instance?.ShowHintOnce("reputation-level-" + PlayerData.Instance.ReputationLevel, $"Репутация выросла! Теперь цена продажи выше на {Mathf.RoundToInt(PlayerData.Instance.ReputationBonus * 100f)}%.");
         RepairManager.Instance?.CancelForCar(_currentCar);
         PlayerData.Instance.garage.Remove(_currentCar);
 
@@ -232,6 +253,7 @@ public class HaggleManager : MonoBehaviour
         Close();
 
         SaveManager.Instance?.SaveAll();
+        TutorialManager.Instance?.OnTutorialSaleAccepted();
     }
 
     // ───────────────────────── Логика торга (BALANCE.md, раздел 12.1) ─────────────────────────

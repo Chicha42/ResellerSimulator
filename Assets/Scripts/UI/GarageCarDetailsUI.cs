@@ -46,6 +46,7 @@ public class GarageCarDetailsUI : MonoBehaviour
 
         // Retention: «Осмотр машины» двигает миссию «Точный диагноз» (retention, разделы 4/6).
         RetentionManager.Instance?.OnCarInspected();
+        TutorialManager.Instance?.ShowHintOnce("first-sale-window", "Срочно нужны деньги? «Сдать сразу» даёт 60% от вложенного: запасной вариант.");
     }
 
     public void Close()
@@ -112,10 +113,16 @@ public class GarageCarDetailsUI : MonoBehaviour
 
     private void QuickSell(int price)
     {
+        TutorialManager.Instance?.ShowHintOnce("first-quick-sale", "Продано сразу: потеряно 40% вложенного. Это запасной вариант, а не способ заработка.");
+        int reputationBefore = PlayerData.Instance.ReputationLevel;
+        int profit = price - _currentCar.buyPrice - _currentCar.totalRepairPaid;
+        if (profit < 0) TutorialManager.Instance?.ShowHintOnce("first-sale-loss", "Минус бывает: машина оказалась хуже, чем казалось. Диагност снижает такой риск.");
         int finalPrice = price;
 
         PlayerData.Instance.money += finalPrice;
         PlayerData.Instance.totalSalesCount++;
+        if (PlayerData.Instance.ReputationLevel > reputationBefore)
+            TutorialManager.Instance?.ShowHintOnce("reputation-level-" + PlayerData.Instance.ReputationLevel, $"Репутация выросла! Теперь цена продажи выше на {Mathf.RoundToInt(PlayerData.Instance.ReputationBonus * 100f)}%.");
         RepairManager.Instance?.CancelForCar(_currentCar);
         PlayerData.Instance.garage.Remove(_currentCar);
 

@@ -29,8 +29,26 @@ public sealed class SaleSetupPanelUI : MonoBehaviour
     {
         _car = car;
         _listing = listing;
+        bool tutorial = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished
+            && (PlayerData.Instance.tutorialStep == 4 || PlayerData.Instance.tutorialStep == 5);
+        if (tutorial)
+        {
+            listing.askingPrice = 17000;
+            listing.fairValue = 17000;
+            listing.buyers[0].buyerName = "Покупатель";
+            listing.buyers[0].responded = true;
+            listing.buyers[0].askingPrice = 17000;
+            listing.buyers[0].fairValue = 17000;
+            listing.buyers[0].currentOffer = 15300;
+            listing.buyers[0].maxAcceptablePrice = 16200;
+            listing.buyers[0].patienceMax = 1;
+            listing.buyers[0].patienceLeft = 1;
+            for (int i = 1; i < listing.buyers.Count; i++) listing.buyers[i].responded = false;
+        }
         int floor = PlayerData.RoundPrice(PlayerData.Instance.CalculateAsIsPrice(car) * 1.05f);
         int cap = PlayerData.RoundPrice(listing.fairValue * 2f);
+        if (listing.askingPrice > cap)
+            TutorialManager.Instance?.ShowHintOnce("ask-too-high", "Так дорого никто не купит. Попробуй цену ближе к оценке рынка.");
         valueText.text = $"Справедливая цена: {listing.fairValue:N0} ₽ · минимум предложения: {floor:N0} ₽ · верхняя граница: {cap:N0} ₽";
         bool invalidPrice = listing.askingPrice > cap || listing.askingPrice < floor;
         if (listing.askingPrice > cap)
@@ -65,7 +83,7 @@ public sealed class SaleSetupPanelUI : MonoBehaviour
             details.text = buyer.responded
                 ? $"{buyer.buyerName} · предложение {buyer.currentOffer:N0} ₽ · максимум {buyer.maxAcceptablePrice:N0} ₽"
                 : $"{buyer.buyerName} · нет отклика · шанс {Mathf.RoundToInt(buyer.responseChance * 100f)}%";
-            label.text = buyer.responded ? "Открыть торг" : "Нет отклика";
+            label.text = buyer.responded ? "Поторговаться" : "Нет отклика";
             if (buyer.responded)
                 button.onClick.AddListener(() => OpenBuyer(buyer));
         }
@@ -75,6 +93,8 @@ public sealed class SaleSetupPanelUI : MonoBehaviour
     }
 
     public void Close() => gameObject.SetActive(false);
+
+    public void Reopen() { if (_car != null && _listing != null) Open(_car, _listing); }
 
     private void OpenBuyer(HaggleSession buyer)
     {

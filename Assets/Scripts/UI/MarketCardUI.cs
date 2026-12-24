@@ -22,7 +22,9 @@ public class MarketCardUI : MonoBehaviour
         _marketManager = manager;
 
         textCarName.text = car.data.carName;
-        textCondition.text = $"Состояние: {car.conditionName}";
+        string[] zones = { "", "Эконом", "Бюджет", "Средний класс", "Премиум", "Суперкары" };
+        int zone = Mathf.Clamp(car.segment, 1, zones.Length - 1);
+        textCondition.text = $"Зона {zone} «{zones[zone]}» · состояние: {car.conditionName}";
         
         // Получаем чистую строку "Дефекты: Кузов, Салон"
         textDefects.text = car.GetFormattedDefectsString(PlayerData.Instance.diagnostLevel);

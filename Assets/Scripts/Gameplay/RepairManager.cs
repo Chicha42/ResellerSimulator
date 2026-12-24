@@ -5,7 +5,7 @@ using UnityEngine;
 public sealed class RepairManager : MonoBehaviour
 {
     public static RepairManager Instance { get; private set; }
-    private sealed class RepairJob { public CarInstance car; public DefectInfo defect; }
+    private sealed class RepairJob { public CarInstance car; public DefectInfo defect; public float startedAt; }
     private readonly List<RepairJob> _active = new List<RepairJob>();
 
     private void Awake()
@@ -23,6 +23,13 @@ public sealed class RepairManager : MonoBehaviour
         {
             var job = _active[i];
             var defect = job.defect;
+            float waited = Time.unscaledTime - job.startedAt;
+            if (waited >= 20f && PlayerData.Instance != null && PlayerData.Instance.tutorialFinished)
+            {
+                TutorialManager.Instance?.ShowHintOnce("repair-speedup", "Хочешь быстрее? Ремонт можно ускорить рекламой (необязательно).");
+                if (PlayerData.Instance.garage.Count < PlayerData.Instance.MaxGarageSlots)
+                    TutorialManager.Instance?.ShowHintOnce("second-garage-slot", "Пока ждёшь, купи вторую машину — слотов хватает.");
+            }
             if (job.car == null || PlayerData.Instance == null || !PlayerData.Instance.garage.Contains(job.car))
             {
                 defect.isRepairing = false;
@@ -58,9 +65,11 @@ public sealed class RepairManager : MonoBehaviour
         PlayerData.Instance.money -= cost;
         car.totalRepairPaid += cost;
         defect.repairDurationSeconds = RepairDuration(defect.type);
+        if (TutorialManager.Instance != null && PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished && PlayerData.Instance.tutorialStep == 2)
+            defect.repairDurationSeconds = 5f;
         defect.repairSecondsRemaining = defect.repairDurationSeconds;
         defect.isRepairing = true;
-        _active.Add(new RepairJob { car = car, defect = defect });
+        _active.Add(new RepairJob { car = car, defect = defect, startedAt = Time.unscaledTime });
         PlayerData.Instance.TickWorld();
         RetentionManager.Instance?.OnMoneyChanged();
         UIManager.Instance?.UpdateTopBar();

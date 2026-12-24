@@ -34,6 +34,8 @@ public sealed class RepairRowController : MonoBehaviour
     private void OnPressed()
     {
         if (_defect == null) return;
+        if (PlayerData.Instance != null && PlayerData.Instance.money < _cost)
+            TutorialManager.Instance?.ShowHintOnce("repair-shortage", "Не хватает денег. Можно продать машину сразу, но это 60% от вложенного.");
         if (_defect.isRepairing)
         {
             YG2.RewardedAdvShow("instant_repair", () => RepairManager.Instance?.CompleteImmediately(_car, _defect));
@@ -45,6 +47,8 @@ public sealed class RepairRowController : MonoBehaviour
     private void Refresh()
     {
         if (_defect == null || _label == null || _button == null) return;
+        if (!_defect.isFixed && !_defect.isRepairing && PlayerData.Instance != null && PlayerData.Instance.money < _cost)
+            TutorialManager.Instance?.ShowHintOnce("repair-shortage", "Не хватает денег. Можно продать машину сразу, но это 60% от вложенного.");
         if (_defect.isFixed)
         {
             _label.text = $"{_defect.defectName} — Отремонтировано";

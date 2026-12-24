@@ -296,7 +296,8 @@ public class UIManager : MonoBehaviour
 
     private void ClaimMission(int index)
     {
-        RetentionManager.Instance?.ClaimMission(index);
+        if (RetentionManager.Instance != null && RetentionManager.Instance.ClaimMission(index))
+            TutorialManager.Instance?.ShowHintOnce("first-mission", "Миссия выполнена! Забери награду.");
         RefreshAll();
     }
 
@@ -434,6 +435,10 @@ public class UIManager : MonoBehaviour
 
         // Репутация растёт от продаж; счётчик показывает прогресс между уровнями.
         textReputation.text = $"Репутация: {PlayerData.Instance.ReputationTitle}\nУровень {PlayerData.Instance.ReputationLevel} · продаж: {PlayerData.Instance.totalSalesCount}";
+        if (PlayerData.Instance.money >= 15000)
+            TutorialManager.Instance?.ShowHintOnce("upgrade-affordable", "Хватает на улучшение! Диагност показывает дефекты, Склад удешевляет ремонт, Гараж даёт слоты.");
+        if (PlayerData.Instance.money <= 0 && PlayerData.Instance.garage.Count == 0)
+            TutorialManager.Instance?.ShowHintOnce("first-bankruptcy", "Денег нет и машин тоже. Через минуту получишь машину бесплатно, или посмотри рекламу и получи лучше.");
     }
 
     public void ShowTemporaryNotice(TextMeshProUGUI notice, string message)

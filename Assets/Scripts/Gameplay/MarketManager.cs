@@ -98,6 +98,9 @@ public class MarketManager : MonoBehaviour
         }
 
         int offersCount = Random.Range(3, 6); // от 3 до 5 машин
+        foreach (var unlocked in available)
+            if (unlocked != null && unlocked.segment > 1)
+                TutorialManager.Instance?.ShowHintOnce("new-zone-" + unlocked.segment, "Новая зона! Здесь дороже машины и больше прибыль, но и риск выше.");
 
         for (int i = 0; i < offersCount; i++)
         {
@@ -112,12 +115,34 @@ public class MarketManager : MonoBehaviour
         }
     }
 
+    public void GenerateTutorialOffer()
+    {
+        if (cardsContainer == null || marketCardPrefab == null || catalog == null || catalog.Count == 0) return;
+        foreach (Transform child in cardsContainer) Destroy(child.gameObject);
+        currentOffers.Clear();
+        CarData data = catalog.Find(c => c != null && c.carName.Contains("2109"));
+        if (data == null) data = catalog[0];
+        var car = new CarInstance(data, 1)
+        {
+            conditionPercent = 80,
+            conditionName = "Хорошее",
+            buyPrice = 12760,
+            totalRepairPaid = 0
+        };
+        car.defects.Clear();
+        car.defects.Add(new DefectInfo { type = DefectType.Interior, defectName = "Салон", baseRepairCost = 390, sellBonus = 0.03f });
+        currentOffers.Add(car);
+        var card = Instantiate(marketCardPrefab, cardsContainer);
+        card.GetComponent<MarketCardUI>().Setup(car, this);
+    }
+
     // Покупка машины
     public void BuyCarFromMarket(CarInstance car, GameObject cardObject)
     {
         if (PlayerData.Instance.garage.Count >= PlayerData.Instance.MaxGarageSlots)
         {
             ShowTransactionNotice("В гараже нет свободного места.");
+            TutorialManager.Instance?.ShowHintOnce("no-garage-slot", "Гараж заполнен. Продай машину или прокачай Гараж.");
             return;
         }
 
@@ -125,6 +150,13 @@ public class MarketManager : MonoBehaviour
         {
             PlayerData.Instance.money -= car.buyPrice;
             PlayerData.Instance.garage.Add(car);
+            int visible = PlayerData.Instance.diagnostLevel switch
+            {
+                0 => car.conditionName == "Отличное" ? 0 : car.conditionName == "Хорошее" ? 1 : car.conditionName == "Убитое" ? 3 : 2,
+                1 => 2, 2 => 4, _ => 5
+            };
+            if (car.defects.Count > visible)
+                TutorialManager.Instance?.ShowHintOnce("hidden-defects", "Видны не все дефекты. Диагност в «Прокачке» покажет больше.");
 
             // Покупка машины двигает дневные миссии и достижения.
             RetentionManager.Instance?.OnCarBought(car.data, car.buyPrice, car.buyPrice);
