@@ -218,6 +218,9 @@ public class HaggleManager : MonoBehaviour
         PlayerData.Instance.totalSalesCount++;
         RepairManager.Instance?.CancelForCar(_currentCar);
         PlayerData.Instance.garage.Remove(_currentCar);
+
+        // Продажа через покупателя двигает миссии и дневную выручку.
+        RetentionManager.Instance?.OnCarSold(_currentCar, finalPrice, true, _session.fairValue);
         PlayerData.Instance.TickWorld(); // двигает тренд и стоянку (BALANCE.md, 12.2/12.4)
         UIManager.Instance?.UpdateTopBar();
 

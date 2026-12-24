@@ -126,6 +126,9 @@ public class MarketManager : MonoBehaviour
             PlayerData.Instance.money -= car.buyPrice;
             PlayerData.Instance.garage.Add(car);
 
+            // Покупка машины двигает дневные миссии и достижения.
+            RetentionManager.Instance?.OnCarBought(car.data, car.buyPrice, car.buyPrice);
+
             currentOffers.Remove(car);
             Destroy(cardObject); // Удаляем купленную карточку с рынка
 
