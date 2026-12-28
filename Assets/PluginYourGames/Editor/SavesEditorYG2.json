@@ -7,5 +7,6 @@
         false,
         false
     ],
-    "idSave": 980
+    "idSave": 1051,
+    "wheelDealerProfile": "{\"savedAt\":639340709774280598,\"tutorial\":{\"started\":true,\"finished\":true,\"step\":15,\"flowVersion\":1,\"price\":\"17000\",\"elapsed\":0.0,\"idleReported\":false,\"hints\":[\"upgrade-affordable\",\"hidden-defects\",\"first-mission\",\"first-sale-window\"],\"lastVisit\":\"20261228\",\"upgradeSeen\":true,\"repairs\":2},\"money\":50090,\"totalSalesCount\":2,\"diagnostLevel\":0,\"warehouseLevel\":0,\"garageLevel\":0,\"marketTrend\":1.0179787874221802,\"actionTick\":7,\"lastHaggleSessionTick\":6,\"garage\":[],\"retention\":{\"missionsDate\":20261228,\"missions\":[{\"type\":4,\"difficulty\":0,\"target\":2,\"progress\":2,\"claimed\":true,\"zoneAtIssue\":1,\"flag\":0},{\"type\":6,\"difficulty\":1,\"target\":2,\"progress\":2,\"claimed\":true,\"zoneAtIssue\":1,\"flag\":0},{\"type\":12,\"difficulty\":2,\"target\":1,\"progress\":0,\"claimed\":false,\"zoneAtIssue\":1,\"flag\":0}],\"dayIncome\":49580,\"lastDailyClaimDate\":20261228,\"dailyStreak\":1,\"discountBuys10\":0,\"haggleBuys25\":0,\"segmentsBoughtMask\":1,\"boughtMostExpensive\":false,\"dealsProfit25\":0,\"consecutiveProfitable\":2,\"reachedAutoBaron\":false,\"reachedMillion\":false,\"claimedAchievementsMask\":1,\"mostExpensiveAchievementVersion\":1}}"
 }

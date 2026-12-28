@@ -29,22 +29,6 @@ public sealed class SaleSetupPanelUI : MonoBehaviour
     {
         _car = car;
         _listing = listing;
-        bool tutorial = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished
-            && (PlayerData.Instance.tutorialStep == 4 || PlayerData.Instance.tutorialStep == 5);
-        if (tutorial)
-        {
-            listing.askingPrice = 17000;
-            listing.fairValue = 17000;
-            listing.buyers[0].buyerName = "Покупатель";
-            listing.buyers[0].responded = true;
-            listing.buyers[0].askingPrice = 17000;
-            listing.buyers[0].fairValue = 17000;
-            listing.buyers[0].currentOffer = 15300;
-            listing.buyers[0].maxAcceptablePrice = 16200;
-            listing.buyers[0].patienceMax = 1;
-            listing.buyers[0].patienceLeft = 1;
-            for (int i = 1; i < listing.buyers.Count; i++) listing.buyers[i].responded = false;
-        }
         int floor = PlayerData.RoundPrice(PlayerData.Instance.CalculateAsIsPrice(car) * 1.05f);
         int cap = PlayerData.RoundPrice(listing.fairValue * 2f);
         if (listing.askingPrice > cap)
@@ -65,7 +49,7 @@ public sealed class SaleSetupPanelUI : MonoBehaviour
             var label = buyerButtonLabels[i];
             var buyer = i < listing.buyers.Count ? listing.buyers[i] : null;
             button.onClick.RemoveAllListeners();
-            button.transform.parent.gameObject.SetActive(!invalidPrice);
+            button.transform.parent.gameObject.SetActive(!invalidPrice && buyer != null);
             button.interactable = !invalidPrice && buyer != null && buyer.responded;
             if (invalidPrice)
             {

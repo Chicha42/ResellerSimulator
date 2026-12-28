@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using YG;
 using System;
 
@@ -10,11 +10,12 @@ public class GetAds : MonoBehaviour
     public void ShowInterstitialAd()
     {
         Debug.Log("[YG2] Показ межстраничной рекламы...");
-        YG2.InterstitialAdvShow();
+        if (!TutorialManager.BlockAds) YG2.InterstitialAdvShow();
     }
 
     public void ShowRewardedAd(string rewardID)
     {
+        if (TutorialManager.BlockAds) return;
         Debug.Log($"[YG2] Кнопка нажата! Пытаемся показать рекламу с ID = '{rewardID}'");
 
         YG2.RewardedAdvShow(rewardID, () =>

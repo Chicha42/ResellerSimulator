@@ -10,9 +10,11 @@ public class PlayerData : MonoBehaviour
     public int totalSalesCount = 0;
     public List<CarInstance> garage = new List<CarInstance>();
     [Header("Обучение")]
-    public bool tutorialStarted;
-    public bool tutorialFinished;
-    public int tutorialStep;
+    public TutorialProgress tutorial = new TutorialProgress();
+    public bool tutorialStarted => tutorial.started;
+    public bool tutorialFinished => tutorial.finished;
+    public int tutorialStep => tutorial.step;
+    public bool InTutorial => tutorial.started && !tutorial.finished;
 
     [Header("Уровни прокачки")]
     public int diagnostLevel = 0;   // 0-4
@@ -32,7 +34,7 @@ public class PlayerData : MonoBehaviour
     private static readonly int[] DiagnostPrices = { 0, 15000, 40000, 100000, 300000 };
     // Склад запчастей: цена перехода на уровень 1..4. BALANCE.md, раздел 5.2.
     private static readonly int[] WarehousePrices = { 0, 20000, 60000, 150000, 400000 };
-    // Гараж: цена перехода на уровень 1..4 (старт — 0, уже 2 места). BALANCE.md, раздел 5.3.
+    // Гараж: цена перехода на уровень 1..4 (старт — 0, одно место). BALANCE.md, раздел 5.3.
     private static readonly int[] GaragePrices = { 0, 30000, 80000, 200000, 500000 };
 
     public const int MaxDiagnostLevel = 4;
@@ -79,6 +81,11 @@ public class PlayerData : MonoBehaviour
     public void TickWorld()
     {
         actionTick++;
+        if (InTutorial)
+        {
+            marketTrend = 1f;
+            return;
+        }
         // Рыночный тренд: случайное блуждание ±5% за действие, диапазон 0.80–1.22 (BALANCE.md, раздел 12.2).
         // Влияет ТОЛЬКО на цену продажи (см. CalculateSellPrice), не на покупку.
         marketTrend = Mathf.Clamp(marketTrend + Random.Range(-0.05f, 0.05f), 0.80f, 1.22f);

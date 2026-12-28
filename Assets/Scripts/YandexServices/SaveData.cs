@@ -7,6 +7,8 @@ public class DefectSave
     public int baseRepairCost;
     public float sellBonus;
     public bool isFixed;
+    public float repairDuration;
+    public float repairRemaining;
 }
 
 [System.Serializable]
@@ -24,6 +26,8 @@ public class CarSave
 [System.Serializable]
 public class SaveData
 {
+    public long savedAt;
+    public TutorialProgress tutorial;
     public int money;
     public int totalSalesCount;
     public int diagnostLevel;
@@ -34,4 +38,26 @@ public class SaveData
     public int lastHaggleSessionTick;
     public List<CarSave> garage = new List<CarSave>();
     public RetentionSave retention = new RetentionSave();
-}
+}
+
+[System.Serializable]
+public class TutorialProgress
+{
+    public bool started, finished;
+    public int step, flowVersion;
+    public string price;
+    public float elapsed;
+    public bool idleReported;
+    public List<string> hints = new List<string>();
+    public string lastVisit;
+    public bool upgradeSeen;
+    public int repairs;
+}
+
+namespace YG
+{
+    public partial class SavesYG
+    {
+        public string wheelDealerProfile;
+    }
+}

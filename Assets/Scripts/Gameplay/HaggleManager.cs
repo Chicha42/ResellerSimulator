@@ -128,7 +128,13 @@ public class HaggleManager : MonoBehaviour
             return;
         }
 
-        AddMessage($"{_session.buyerName} покупатель: Здравствуйте! Заберу за {_session.currentOffer:N0} ₽.");
+        int initialOffer = PlayerData.Instance.InTutorial ? 15300 : _session.currentOffer;
+        AddMessage($"{_session.buyerName} покупатель: Здравствуйте! Заберу за {initialOffer:N0} ₽.");
+        if (_session.currentOffer != initialOffer)
+        {
+            AddMessage("Вы: Может, дороже?");
+            AddMessage($"{_session.buyerName}: Ладно, {_session.currentOffer:N0} ₽.");
+        }
         textInfo.text = $"В объявлении: {_session.askingPrice:N0} ₽";
         Refresh();
         gameObject.SetActive(true);
@@ -181,11 +187,11 @@ public class HaggleManager : MonoBehaviour
         AddMessage($"Вы: {(aggressive ? "Маловато, подумай" : "Может, дороже?")}");
 
         bool tutorialTrade = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished
-            && PlayerData.Instance.tutorialStep == 6 && !aggressive;
+            && PlayerData.Instance.tutorialStep == TutorialManager.BargainStep && !aggressive;
         if (tutorialTrade)
         {
             _session.currentOffer = 16200;
-            _session.patienceLeft = 0;
+            _session.patienceLeft--;
             AddMessage($"{_session.buyerName}: Ладно, {_session.currentOffer:N0} ₽.");
             Refresh();
             return;
@@ -202,6 +208,7 @@ public class HaggleManager : MonoBehaviour
                 break;
             case HaggleMoveResult.BuyerLeft:
                 AddMessage($"{_session.buyerName}: Всё, я передумал. Уехал.");
+                textInfo.text = _session.patienceLeft <= 0 ? $"{_session.buyerName} потерял терпение и ушёл." : $"{_session.buyerName} ушёл.";
                 break;
         }
 
@@ -214,11 +221,13 @@ public class HaggleManager : MonoBehaviour
 
         // BALANCE.md, 12.3: перед завершением сделки возможен сюрприз — срез цены на 8–18%.
         bool tutorial = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished;
-        int finalPrice = tutorial ? _session.currentOffer : ApplySurprise(_session.currentOffer, out _);
+        if (tutorial && PlayerData.Instance.tutorialStep != TutorialManager.AcceptStep) return;
         float cut = 0f;
+        int finalPrice = tutorial ? _session.currentOffer : ApplySurprise(_session.currentOffer, out cut);
         if (cut > 0f)
-            AddMessage($"Покупатель нашёл мелочь: -{Mathf.RoundToInt(cut * 100)}%.");
+            TutorialManager.Instance?.Notify($"Покупатель нашёл скрытый дефект: цена −{Mathf.RoundToInt(cut * 100)}%.");
 
+        _session.finished = true;
         CompleteSale(finalPrice);
     }
 

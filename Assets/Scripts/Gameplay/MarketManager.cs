@@ -81,6 +81,7 @@ public class MarketManager : MonoBehaviour
         // Очищаем старые карточки из ScrollView
         foreach (Transform child in cardsContainer)
         {
+            child.gameObject.SetActive(false);
             Destroy(child.gameObject);
         }
         currentOffers.Clear();
@@ -115,12 +116,10 @@ public class MarketManager : MonoBehaviour
         }
     }
 
-    public void GenerateTutorialOffer()
+    public MarketCardUI GenerateTutorialOffer()
     {
-        if (cardsContainer == null || marketCardPrefab == null || catalog == null || catalog.Count == 0) return;
-        foreach (Transform child in cardsContainer) Destroy(child.gameObject);
-        currentOffers.Clear();
-        CarData data = catalog.Find(c => c != null && c.carName.Contains("2109"));
+        if (cardsContainer == null || marketCardPrefab == null || catalog == null || catalog.Count == 0) return null;
+        CarData data = catalog.Find(c => c != null && c.id == 1);
         if (data == null) data = catalog[0];
         var car = new CarInstance(data, 1)
         {
@@ -131,9 +130,10 @@ public class MarketManager : MonoBehaviour
         };
         car.defects.Clear();
         car.defects.Add(new DefectInfo { type = DefectType.Interior, defectName = "Салон", baseRepairCost = 390, sellBonus = 0.03f });
-        currentOffers.Add(car);
-        var card = Instantiate(marketCardPrefab, cardsContainer);
-        card.GetComponent<MarketCardUI>().Setup(car, this);
+        var ui = cardsContainer.GetComponentInChildren<MarketCardUI>();
+        currentOffers[0] = car;
+        ui.Setup(car, this);
+        return ui;
     }
 
     // Покупка машины
@@ -170,7 +170,7 @@ public class MarketManager : MonoBehaviour
         }
         else
         {
-            ShowTransactionNotice("Не хватает денег на эту машину.");
+            ShowTransactionNotice($"Не хватает {car.buyPrice - PlayerData.Instance.money:N0} ₽.");
         }
 
         SaveManager.Instance?.SaveAll();

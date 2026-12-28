@@ -164,6 +164,8 @@ public class UIManager : MonoBehaviour
 
     private void BindActions()
     {
+        _toastGroup.blocksRaycasts = false;
+        BindNoticeDismissal(_toastGroup.gameObject, DismissToast);
         _btnMissions.onClick.AddListener(() => TogglePanel(_panelMissions));
         _btnAchievements.onClick.AddListener(() => TogglePanel(_panelAchievements));
         _btnDaily.onClick.AddListener(() => TogglePanel(_panelDaily));
@@ -189,6 +191,8 @@ public class UIManager : MonoBehaviour
         var manager = RetentionManager.Instance;
         if (manager == null || _missionRows == null) return;
 
+        if (manager.ReadyMissionsCount > 0)
+            TutorialManager.Instance?.ShowHintOnce("first-mission", "Миссия выполнена! Нажми «Забрать».");
         SetButtonLabel(_btnMissions, manager.ReadyMissionsCount > 0 ? $"Миссии · {manager.ReadyMissionsCount}" : "Миссии");
         SetButtonLabel(_btnAchievements, manager.ReadyAchievementsCount > 0 ? $"Достижения · {manager.ReadyAchievementsCount}" : "Достижения");
         SetButtonLabel(_btnDaily, manager.DailyReady ? "Награда ●" : "Награда");
@@ -296,8 +300,7 @@ public class UIManager : MonoBehaviour
 
     private void ClaimMission(int index)
     {
-        if (RetentionManager.Instance != null && RetentionManager.Instance.ClaimMission(index))
-            TutorialManager.Instance?.ShowHintOnce("first-mission", "Миссия выполнена! Забери награду.");
+        RetentionManager.Instance?.ClaimMission(index);
         RefreshAll();
     }
 
@@ -313,8 +316,29 @@ public class UIManager : MonoBehaviour
         RefreshAll();
     }
 
+    internal static void BindNoticeDismissal(GameObject panel, UnityEngine.Events.UnityAction dismiss)
+    {
+        panel.GetComponent<Image>().raycastTarget = true;
+        if (!panel.TryGetComponent<Button>(out var button))
+            button = panel.AddComponent<Button>();
+        button.transition = Selectable.Transition.None;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        // Replace the transaction panel's serialized ShowMarket action.
+        button.onClick = new Button.ButtonClickedEvent();
+        button.onClick.AddListener(dismiss);
+    }
+
+    private void DismissToast()
+    {
+        if (_toastRoutine != null) StopCoroutine(_toastRoutine);
+        _toastRoutine = null;
+        _toastGroup.alpha = 0f;
+        _toastGroup.blocksRaycasts = false;
+    }
+
     private void ShowToast(string message)
     {
+        if (TutorialManager.BlockAds) return;
         _toastText.text = message;
         if (_toastRoutine != null) StopCoroutine(_toastRoutine);
         _toastRoutine = StartCoroutine(ToastRoutine());
@@ -323,6 +347,7 @@ public class UIManager : MonoBehaviour
     private IEnumerator ToastRoutine()
     {
         _toastGroup.alpha = 1f;
+        _toastGroup.blocksRaycasts = true;
         yield return new WaitForSecondsRealtime(2.2f);
         float elapsed = 0f;
         while (elapsed < 0.6f)
@@ -331,8 +356,8 @@ public class UIManager : MonoBehaviour
             _toastGroup.alpha = Mathf.Clamp01(1f - elapsed / 0.6f);
             yield return null;
         }
-        _toastGroup.alpha = 0f;
         _toastRoutine = null;
+        DismissToast();
     }
 
     private void TogglePanel(GameObject panel)
@@ -435,8 +460,7 @@ public class UIManager : MonoBehaviour
 
         // Репутация растёт от продаж; счётчик показывает прогресс между уровнями.
         textReputation.text = $"Репутация: {PlayerData.Instance.ReputationTitle}\nУровень {PlayerData.Instance.ReputationLevel} · продаж: {PlayerData.Instance.totalSalesCount}";
-        if (PlayerData.Instance.money >= 15000)
-            TutorialManager.Instance?.ShowHintOnce("upgrade-affordable", "Хватает на улучшение! Диагност показывает дефекты, Склад удешевляет ремонт, Гараж даёт слоты.");
+        TutorialManager.Instance?.CheckUpgrades();
         if (PlayerData.Instance.money <= 0 && PlayerData.Instance.garage.Count == 0)
             TutorialManager.Instance?.ShowHintOnce("first-bankruptcy", "Денег нет и машин тоже. Через минуту получишь машину бесплатно, или посмотри рекламу и получи лучше.");
     }
@@ -446,6 +470,7 @@ public class UIManager : MonoBehaviour
         if (notice == null) return;
         notice.text = message;
         GameObject noticeRoot = notice.transform.parent != null ? notice.transform.parent.gameObject : notice.gameObject;
+        BindNoticeDismissal(noticeRoot, () => noticeRoot.SetActive(false));
         noticeRoot.SetActive(true);
         if (_noticeRoutine != null) StopCoroutine(_noticeRoutine);
         _noticeRoutine = StartCoroutine(HideTemporaryNotice(noticeRoot));
@@ -478,6 +503,8 @@ public class UIManager : MonoBehaviour
         panelMarket.SetActive(false);
         panelGarage.SetActive(false);
         panelUpgrades.SetActive(true);
+        PlayerData.Instance.tutorial.upgradeSeen = true;
+        TutorialManager.Instance?.CheckUpgrades();
         UpgradesManager.Instance?.Refresh();
     }
 }

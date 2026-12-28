@@ -69,7 +69,12 @@ public class GarageManager : MonoBehaviour
 
     private void UpdateSlotsGrid()
     {
-        foreach (Transform child in slotsContainer) Destroy(child.gameObject);
+        // Destroy runs at the end of the frame. Only the new slots should be selectable now.
+        foreach (Transform child in slotsContainer)
+        {
+            child.gameObject.SetActive(false);
+            Destroy(child.gameObject);
+        }
 
         int maxSlots = PlayerData.Instance.MaxGarageSlots;
         var cars = PlayerData.Instance.garage;

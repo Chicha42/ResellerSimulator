@@ -32,7 +32,7 @@ public class GarageCarDetailsUI : MonoBehaviour
     private CarInstance _askingPriceCar;
     private int _lastSuggestedAskingPrice = -1;
 
-    public void Open(CarInstance car)
+    public void Open(CarInstance car, bool restoring = false)
     {
         _currentCar = car;
         if (_askingPriceCar != car)
@@ -45,7 +45,7 @@ public class GarageCarDetailsUI : MonoBehaviour
         Refresh();
 
         // Retention: «Осмотр машины» двигает миссию «Точный диагноз» (retention, разделы 4/6).
-        RetentionManager.Instance?.OnCarInspected();
+        if (!restoring) RetentionManager.Instance?.OnCarInspected();
         TutorialManager.Instance?.ShowHintOnce("first-sale-window", "Срочно нужны деньги? «Сдать сразу» даёт 60% от вложенного: запасной вариант.");
     }
 
@@ -75,7 +75,7 @@ public class GarageCarDetailsUI : MonoBehaviour
             textSurpriseHint.text = $"Риск сюрприза на сделке: {surprisePct}%";
 
         // 3. Пересборка списка дефектов
-        foreach (Transform child in defectsContainer) Destroy(child.gameObject);
+        foreach (Transform child in defectsContainer) { child.gameObject.SetActive(false); Destroy(child.gameObject); }
 
         foreach (var def in _currentCar.defects)
         {
@@ -84,8 +84,7 @@ public class GarageCarDetailsUI : MonoBehaviour
             row.GetComponent<RepairRowController>().Setup(_currentCar, def, cost);
         }
 
-        // The balance starts one repair task per car; the legacy bulk-repair button is not used.
-        if (btnRepairAll != null) btnRepairAll.interactable = false;
+        RefreshBulkRepair();
 
         // 5. Кнопки
         btnQuickSell.onClick.RemoveAllListeners();
@@ -98,6 +97,11 @@ public class GarageCarDetailsUI : MonoBehaviour
             btnHaggle.onClick.RemoveAllListeners();
             btnHaggle.onClick.AddListener(() =>
             {
+                if (PlayerData.Instance.InTutorial)
+                {
+                    if (TutorialManager.Instance.CanPublish()) saleSetupPanel.Open(_currentCar, TutorialManager.TutorialListing());
+                    return;
+                }
                 int ask = DefaultAskingPrice(_currentCar);
                 if (askingPriceInput != null && int.TryParse(askingPriceInput.text, out int entered))
                     ask = Mathf.Max(10, PlayerData.RoundPrice(entered));
@@ -109,6 +113,38 @@ public class GarageCarDetailsUI : MonoBehaviour
 
         btnClose.onClick.RemoveAllListeners();
         btnClose.onClick.AddListener(Close);
+    }
+
+    public void RefreshBulkRepair()
+    {
+        if (!btnRepairAll || _currentCar == null) return;
+        int count = 0, cost = 0;
+        foreach (var d in _currentCar.defects)
+        {
+            if (d.isFixed || d.isRepairing) continue;
+            count++;
+            cost += GetDiscountedCost(d.baseRepairCost);
+        }
+        btnRepairAll.gameObject.SetActive(count > 1 && !PlayerData.Instance.InTutorial);
+        btnRepairAll.interactable = PlayerData.Instance.money >= cost;
+        textRepairAllCost.text = $"Чинить всё · {cost:N0} ₽";
+        btnRepairAll.onClick.RemoveListener(RepairAll);
+        btnRepairAll.onClick.AddListener(RepairAll);
+    }
+
+    private void RepairAll()
+    {
+        if (PlayerData.Instance.InTutorial) return;
+        int cost = 0;
+        foreach (var d in _currentCar.defects)
+            if (!d.isFixed && !d.isRepairing) cost += GetDiscountedCost(d.baseRepairCost);
+        if (PlayerData.Instance.money < cost) return;
+        bool started = false;
+        foreach (var d in _currentCar.defects)
+            if (!d.isFixed && !d.isRepairing)
+                started |= RepairManager.Instance.StartRepair(_currentCar, d, GetDiscountedCost(d.baseRepairCost), true);
+        if (started) RepairManager.Instance.CommitRepair();
+        RefreshBulkRepair();
     }
 
     private void QuickSell(int price)
@@ -139,6 +175,7 @@ public class GarageCarDetailsUI : MonoBehaviour
 
     private int GetDiscountedCost(int baseCost)
     {
+        if (PlayerData.Instance.InTutorial) return baseCost;
         int cost = PlayerData.Instance.CalculateRepairCost(baseCost);
         // Retention: временная скидка календаря (день 3). Пока баффа нет — цена не меняется.
         return RetentionManager.Instance != null ? RetentionManager.Instance.ApplyRepairDiscount(cost) : cost;
@@ -150,9 +187,15 @@ public class GarageCarDetailsUI : MonoBehaviour
         return PlayerData.Instance.CalculateSellPrice(car);
     }
 
+    public void ResetSuggestedPrice()
+    {
+        _askingPriceCar = null;
+        _lastSuggestedAskingPrice = -1;
+    }
+
     private void RefreshSuggestedAskingPrice()
     {
-        if (_currentCar == null || askingPriceInput == null) return;
+        if (_currentCar == null || askingPriceInput == null || PlayerData.Instance.InTutorial) return;
         bool stillSuggested = _lastSuggestedAskingPrice < 0 || askingPriceInput.text == _lastSuggestedAskingPrice.ToString();
         if (!stillSuggested) return;
 
