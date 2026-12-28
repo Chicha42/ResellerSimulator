@@ -34,17 +34,26 @@ public sealed class RepairRowController : MonoBehaviour
     private void OnPressed()
     {
         if (_defect == null) return;
+        if (PlayerData.Instance != null && PlayerData.Instance.money < _cost)
+            TutorialManager.Instance?.ShowHintOnce("repair-shortage", "Не хватает денег. Можно продать машину сразу, но это 60% от вложенного.");
         if (_defect.isRepairing)
         {
+            if (PlayerData.Instance.InTutorial) return;
             YG2.RewardedAdvShow("instant_repair", () => RepairManager.Instance?.CompleteImmediately(_car, _defect));
             return;
         }
-        RepairManager.Instance?.StartRepair(_car, _defect, _cost);
+        if (RepairManager.Instance.StartRepair(_car, _defect, _cost))
+        {
+            Refresh();
+            GarageManager.Instance.carDetailsModal.RefreshBulkRepair();
+        }
     }
 
     private void Refresh()
     {
         if (_defect == null || _label == null || _button == null) return;
+        if (!_defect.isFixed && !_defect.isRepairing && PlayerData.Instance != null && PlayerData.Instance.money < _cost)
+            TutorialManager.Instance?.ShowHintOnce("repair-shortage", "Не хватает денег. Можно продать машину сразу, но это 60% от вложенного.");
         if (_defect.isFixed)
         {
             _label.text = $"{_defect.defectName} — Отремонтировано";
@@ -56,14 +65,15 @@ public sealed class RepairRowController : MonoBehaviour
         if (_defect.isRepairing)
         {
             _label.text = $"{_defect.defectName} — ремонт: {Mathf.CeilToInt(_defect.repairSecondsRemaining)} с";
-            _button.interactable = true;
+            _button.gameObject.SetActive(!PlayerData.Instance.InTutorial);
+            _button.interactable = !PlayerData.Instance.InTutorial;
             if (_buttonLabel != null) _buttonLabel.text = "Завершить · реклама";
         }
         else
         {
             _label.text = $"{_defect.defectName} — {_cost:N0} ₽";
             _button.interactable = PlayerData.Instance != null && PlayerData.Instance.money >= _cost
-                && RepairManager.Instance != null && !RepairManager.Instance.IsRepairing(_car);
+                && RepairManager.Instance != null;
             if (_buttonLabel != null) _buttonLabel.text = "Чинить";
         }
     }

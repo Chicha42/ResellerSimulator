@@ -71,6 +71,9 @@ public class HaggleManager : MonoBehaviour
     private readonly List<string> _messages = new List<string>();
     private HaggleSession _session;
     private CarInstance _currentCar;
+    public Button btnSoftPublic => btnSoft;
+    public Button btnAcceptPublic => btnAccept;
+    public int CurrentOffer => _session != null ? _session.currentOffer : 0;
 
     private void Awake()
     {
@@ -125,7 +128,13 @@ public class HaggleManager : MonoBehaviour
             return;
         }
 
-        AddMessage($"{_session.buyerName} покупатель: Здравствуйте! Заберу за {_session.currentOffer:N0} ₽.");
+        int initialOffer = PlayerData.Instance.InTutorial ? 15300 : _session.currentOffer;
+        AddMessage($"{_session.buyerName} покупатель: Здравствуйте! Заберу за {initialOffer:N0} ₽.");
+        if (_session.currentOffer != initialOffer)
+        {
+            AddMessage("Вы: Может, дороже?");
+            AddMessage($"{_session.buyerName}: Ладно, {_session.currentOffer:N0} ₽.");
+        }
         textInfo.text = $"В объявлении: {_session.askingPrice:N0} ₽";
         Refresh();
         gameObject.SetActive(true);
@@ -177,6 +186,17 @@ public class HaggleManager : MonoBehaviour
 
         AddMessage($"Вы: {(aggressive ? "Маловато, подумай" : "Может, дороже?")}");
 
+        bool tutorialTrade = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished
+            && PlayerData.Instance.tutorialStep == TutorialManager.BargainStep && !aggressive;
+        if (tutorialTrade)
+        {
+            _session.currentOffer = 16200;
+            _session.patienceLeft--;
+            AddMessage($"{_session.buyerName}: Ладно, {_session.currentOffer:N0} ₽.");
+            Refresh();
+            return;
+        }
+
         var result = Haggle(_session, aggressive);
         switch (result)
         {
@@ -188,6 +208,7 @@ public class HaggleManager : MonoBehaviour
                 break;
             case HaggleMoveResult.BuyerLeft:
                 AddMessage($"{_session.buyerName}: Всё, я передумал. Уехал.");
+                textInfo.text = _session.patienceLeft <= 0 ? $"{_session.buyerName} потерял терпение и ушёл." : $"{_session.buyerName} ушёл.";
                 break;
         }
 
@@ -199,10 +220,14 @@ public class HaggleManager : MonoBehaviour
         if (_session == null || _session.finished) return;
 
         // BALANCE.md, 12.3: перед завершением сделки возможен сюрприз — срез цены на 8–18%.
-        int finalPrice = ApplySurprise(_session.currentOffer, out float cut);
+        bool tutorial = PlayerData.Instance.tutorialStarted && !PlayerData.Instance.tutorialFinished;
+        if (tutorial && PlayerData.Instance.tutorialStep != TutorialManager.AcceptStep) return;
+        float cut = 0f;
+        int finalPrice = tutorial ? _session.currentOffer : ApplySurprise(_session.currentOffer, out cut);
         if (cut > 0f)
-            AddMessage($"Покупатель нашёл мелочь: -{Mathf.RoundToInt(cut * 100)}%.");
+            TutorialManager.Instance?.Notify($"Покупатель нашёл скрытый дефект: цена −{Mathf.RoundToInt(cut * 100)}%.");
 
+        _session.finished = true;
         CompleteSale(finalPrice);
     }
 
@@ -214,10 +239,18 @@ public class HaggleManager : MonoBehaviour
 
     private void CompleteSale(int finalPrice)
     {
+        int reputationBefore = PlayerData.Instance.ReputationLevel;
+        if (finalPrice - _currentCar.buyPrice - _currentCar.totalRepairPaid < 0)
+            TutorialManager.Instance?.ShowHintOnce("first-sale-loss", "Минус бывает: машина оказалась хуже, чем казалось. Диагност снижает такой риск.");
         PlayerData.Instance.money += finalPrice;
         PlayerData.Instance.totalSalesCount++;
+        if (PlayerData.Instance.ReputationLevel > reputationBefore)
+            TutorialManager.Instance?.ShowHintOnce("reputation-level-" + PlayerData.Instance.ReputationLevel, $"Репутация выросла! Теперь цена продажи выше на {Mathf.RoundToInt(PlayerData.Instance.ReputationBonus * 100f)}%.");
         RepairManager.Instance?.CancelForCar(_currentCar);
         PlayerData.Instance.garage.Remove(_currentCar);
+
+        // Продажа через покупателя двигает миссии и дневную выручку.
+        RetentionManager.Instance?.OnCarSold(_currentCar, finalPrice, true, _session.fairValue);
         PlayerData.Instance.TickWorld(); // двигает тренд и стоянку (BALANCE.md, 12.2/12.4)
         UIManager.Instance?.UpdateTopBar();
 
@@ -229,6 +262,7 @@ public class HaggleManager : MonoBehaviour
         Close();
 
         SaveManager.Instance?.SaveAll();
+        TutorialManager.Instance?.OnTutorialSaleAccepted();
     }
 
     // ───────────────────────── Логика торга (BALANCE.md, раздел 12.1) ─────────────────────────

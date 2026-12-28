@@ -13,54 +13,61 @@ public class SaveManager : MonoBehaviour
     private const float AUTO_SAVE_INTERVAL = 120f;
     private float autoSaveTimer = 0f;
 
-    private bool _loaded = false;
+    public bool Loaded { get; private set; }
 
     private void Awake()
     {
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
         DontDestroyOnLoad(gameObject);
-
-        // Подписываемся на событие инициализации SDK — грузим сейв, когда YG2 будет готов
-        YG2.onGetSDKData += OnSDKReady;
     }
 
-    private void OnSDKReady()
+    private System.Collections.IEnumerator Start()
     {
-        YG2.onGetSDKData -= OnSDKReady;
+        // Gameplay can also open after the SDK's initial event on the main menu.
+        yield return null;
+        yield return new WaitUntil(() => YG2.isSDKEnabled);
         LoadOnStart();
-        _loaded = true;
+        Loaded = true;
+        RepairManager.Instance?.ResumeJobs();
+        UIManager.Instance?.UpdateTopBar();
+        GarageManager.Instance?.RefreshGarage();
     }
 
     private void Update()
     {
-        // Автосохранение раз в 2 минуты
+        // РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ СЂР°Р· РІ 2 РјРёРЅСѓС‚С‹
         autoSaveTimer += Time.unscaledDeltaTime;
         if (autoSaveTimer >= AUTO_SAVE_INTERVAL)
         {
             autoSaveTimer = 0f;
-            Debug.Log("[SAVE] Автосохранение раз в 2 минуты");
+            Debug.Log("[SAVE] РђРІС‚РѕСЃРѕС…СЂР°РЅРµРЅРёРµ СЂР°Р· РІ 2 РјРёРЅСѓС‚С‹");
             SaveAll();
         }
     }
 
-    // Сохранение при закрытии игры и при сворачивании (мобильные платформы)
+    // РЎРѕС…СЂР°РЅРµРЅРёРµ РїСЂРё Р·Р°РєСЂС‹С‚РёРё РёРіСЂС‹ Рё РїСЂРё СЃРІРѕСЂР°С‡РёРІР°РЅРёРё (РјРѕР±РёР»СЊРЅС‹Рµ РїР»Р°С‚С„РѕСЂРјС‹)
     private void OnApplicationQuit() => SaveAll();
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused && PlayerData.Instance != null && PlayerData.Instance.InTutorial) SaveAll();
+    }
     private void OnApplicationPause(bool pause) { if (pause) SaveAll(); }
 
 
     public void SaveAll()
     {
+        if (!Loaded || PlayerData.Instance == null) return;
         SaveData data = CollectFromPlayerData();
         string json = JsonUtility.ToJson(data);
-        Debug.Log("[SAVE] JSON:\n" + json);
+        YG2.saves.wheelDealerProfile = json;
 
-        // 1. Сохраняем локально (LocalStorage)
+        // 1. РЎРѕС…СЂР°РЅСЏРµРј Р»РѕРєР°Р»СЊРЅРѕ (LocalStorage)
         PlayerPrefs.SetString(LOCAL_KEY, json);
         PlayerPrefs.Save();
 
-        // 2. Сохраняем ключевые числа в облако YG2
-        if (RetentionManager.Instance != null)
+        // 2. РЎРѕС…СЂР°РЅСЏРµРј РєР»СЋС‡РµРІС‹Рµ С‡РёСЃР»Р° РІ РѕР±Р»Р°РєРѕ YG2
+        if (!PlayerData.Instance.InTutorial && RetentionManager.Instance != null)
         {
             var r = RetentionManager.Instance.Export();
             YG2.SetState("cloud_daily_streak", r.dailyStreak);
@@ -77,7 +84,7 @@ public class SaveManager : MonoBehaviour
         }
 
         YG2.SaveProgress();
-        Debug.Log("[SAVE] Сохранено локально + ключевые числа в облако");
+        Debug.Log("[SAVE] РЎРѕС…СЂР°РЅРµРЅРѕ Р»РѕРєР°Р»СЊРЅРѕ + РєР»СЋС‡РµРІС‹Рµ С‡РёСЃР»Р° РІ РѕР±Р»Р°РєРѕ");
     }
 
     private SaveData CollectFromPlayerData()
@@ -85,6 +92,8 @@ public class SaveManager : MonoBehaviour
         var p = PlayerData.Instance;
         SaveData data = new SaveData
         {
+            savedAt = DateTime.UtcNow.Ticks,
+            tutorial = p.tutorial,
             money = p.money,
             totalSalesCount = p.totalSalesCount,
             diagnostLevel = p.diagnostLevel,
@@ -95,7 +104,7 @@ public class SaveManager : MonoBehaviour
             lastHaggleSessionTick = p.lastHaggleSessionTick
         };
 
-        // Переносим все машины из гаража в сохраняемый формат
+        // РџРµСЂРµРЅРѕСЃРёРј РІСЃРµ РјР°С€РёРЅС‹ РёР· РіР°СЂР°Р¶Р° РІ СЃРѕС…СЂР°РЅСЏРµРјС‹Р№ С„РѕСЂРјР°С‚
         foreach (var car in p.garage)
         {
             CarSave cs = new CarSave
@@ -116,6 +125,8 @@ public class SaveManager : MonoBehaviour
                     type = (int)d.type,
                     baseRepairCost = d.baseRepairCost,
                     sellBonus = d.sellBonus,
+                    repairDuration = d.repairDurationSeconds,
+                    repairRemaining = d.isRepairing ? d.repairSecondsRemaining : 0f,
                     isFixed = d.isFixed
                 });
             }
@@ -123,7 +134,7 @@ public class SaveManager : MonoBehaviour
             data.garage.Add(cs);
         }
 
-        // Забираем состояние retention-системы (миссии, daily reward, достижения)
+        // Р—Р°Р±РёСЂР°РµРј СЃРѕСЃС‚РѕСЏРЅРёРµ retention-СЃРёСЃС‚РµРјС‹ (РјРёСЃСЃРёРё, daily reward, РґРѕСЃС‚РёР¶РµРЅРёСЏ)
         if (RetentionManager.Instance != null)
             data.retention = RetentionManager.Instance.Export();
 
@@ -131,90 +142,45 @@ public class SaveManager : MonoBehaviour
     }
 
 
-    public void LoadOnStart()
+    private static SaveData ReadProfile(string json)
     {
-        // Шаг 1. Пробуем облако (числа)
-        int cloudMoney = YG2.GetState("cloud_money");
-        int cloudSales = YG2.GetState("cloud_sales");
-        int cloudDiag = YG2.GetState("cloud_diag");
-        int cloudWare = YG2.GetState("cloud_ware");
-        int cloudGarage = YG2.GetState("cloud_garage");
-        int cloudTrend100 = YG2.GetState("cloud_trend_x100");
-        int cloudTick = YG2.GetState("cloud_tick");
-        int cloudHaggleTick = YG2.GetState("cloud_haggle_tick");
+        if (string.IsNullOrEmpty(json)) return null;
+        try { return JsonUtility.FromJson<SaveData>(json); }
+        catch (ArgumentException e) { Debug.LogWarning("[LOAD] " + e.Message); return null; }
+    }
 
-        bool loadedFromCloud = false;
-
-        if (cloudMoney > 0)
+    private void LoadOnStart()
+    {
+        // Restore the tutorial, garage and balance from one checkpoint, never from different steps.
+        var data = ReadProfile(PlayerPrefs.GetString(LOCAL_KEY));
+        var cloud = ReadProfile(YG2.saves.wheelDealerProfile);
+        if (cloud != null && (data == null || cloud.savedAt > data.savedAt)) data = cloud;
+        var p = PlayerData.Instance;
+        if (data != null && data.savedAt > 0)
         {
-            Debug.Log("[LOAD] Данные из облака (числа)");
-
-            var p = PlayerData.Instance;
-            p.money = cloudMoney;
-            p.totalSalesCount = cloudSales;
-            p.diagnostLevel = cloudDiag;
-            p.warehouseLevel = cloudWare;
-            p.garageLevel = cloudGarage;
-            p.marketTrend = cloudTrend100 > 0 ? cloudTrend100 / 100f : 1f;
-            p.actionTick = cloudTick;
-            p.lastHaggleSessionTick = cloudHaggleTick == 0 ? -999 : cloudHaggleTick;
-
-            loadedFromCloud = true;
-        }
-
-        // Шаг 2. Локальный JSON — грузим гараж И retention ВСЕГДА
-        // (в облаке их нет, там только числа)
-        if (PlayerPrefs.HasKey(LOCAL_KEY))
-        {
-            string json = PlayerPrefs.GetString(LOCAL_KEY);
-            Debug.Log("[LOAD] Локальный JSON:\n" + json);
-
-            try
-            {
-                SaveData data = JsonUtility.FromJson<SaveData>(json);
-
-                if (loadedFromCloud)
-                {
-                    // Числа уже взяли из облака, из локала добираем только гараж и retention
-                    RebuildGarage(data.garage);
-
-                    if (RetentionManager.Instance != null && data.retention != null)
-                        RetentionManager.Instance.Import(data.retention);
-                }
-                else
-                {
-                    // Облако пустое — берём всё из локала
-                    Debug.Log("[LOAD] Облако пусто — берём всё из локала");
-                    ApplyToPlayerData(data);
-                }
-            }
-            catch (Exception e)
-            {
-                Debug.LogError("[LOAD] Битый JSON: " + e.Message);
-            }
-
-            UIManager.Instance?.UpdateTopBar();
-            GarageManager.Instance?.RefreshGarage();
+            p.tutorial = data.tutorial ?? new TutorialProgress();
+            p.tutorial.hints ??= new List<string>();
+            ApplyToPlayerData(data);
             return;
         }
 
-        // Шаг 3. Ни облака, ни локала — новый игрок
-        if (!loadedFromCloud)
-            Debug.Log("[LOAD] Новый игрок — данных нигде нет");
-    }
-
-    private void LoadGarageFromLocal()
-    {
-        if (!PlayerPrefs.HasKey(LOCAL_KEY)) return;
-        try
+        // Import profiles from before checkpoints were included in the save.
+        if (data != null) ApplyToPlayerData(data);
+        if (YG2.GetState("cloud_money") > 0 && (data == null || YG2.GetState("cloud_tick") > data.actionTick))
         {
-            SaveData data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(LOCAL_KEY));
-            RebuildGarage(data.garage);
+            p.money = YG2.GetState("cloud_money");
+            p.totalSalesCount = YG2.GetState("cloud_sales");
+            p.diagnostLevel = YG2.GetState("cloud_diag");
+            p.warehouseLevel = YG2.GetState("cloud_ware");
+            p.garageLevel = YG2.GetState("cloud_garage");
+            int trend = YG2.GetState("cloud_trend_x100");
+            p.marketTrend = trend > 0 ? trend / 100f : 1f;
+            p.actionTick = YG2.GetState("cloud_tick");
+            p.lastHaggleSessionTick = YG2.GetState("cloud_haggle_tick");
         }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[LOAD] Не удалось восстановить гараж: " + e.Message);
-        }
+        p.tutorial.started = PlayerPrefs.GetInt("wheeldealer_tutorial_started") != 0;
+        p.tutorial.finished = PlayerPrefs.GetInt("wheeldealer_tutorial_finished") != 0;
+        p.tutorial.step = PlayerPrefs.GetInt("wheeldealer_tutorial_step");
     }
 
     private void ApplyToPlayerData(SaveData data)
@@ -231,7 +197,7 @@ public class SaveManager : MonoBehaviour
 
         RebuildGarage(data.garage);
 
-        // Применяем загруженное состояние retention-системы
+        // РџСЂРёРјРµРЅСЏРµРј Р·Р°РіСЂСѓР¶РµРЅРЅРѕРµ СЃРѕСЃС‚РѕСЏРЅРёРµ retention-СЃРёСЃС‚РµРјС‹
         if (RetentionManager.Instance != null)
             RetentionManager.Instance.Import(data.retention);
 
@@ -244,17 +210,20 @@ public class SaveManager : MonoBehaviour
         var p = PlayerData.Instance;
         p.garage.Clear();
 
+        if (saved == null) return;
+        var market = FindFirstObjectByType<MarketManager>(FindObjectsInactive.Include);
         foreach (var cs in saved)
         {
-            // Ищем CarData в каталоге по id
+            // РС‰РµРј CarData РІ РєР°С‚Р°Р»РѕРіРµ РїРѕ id
             CarData data = allCarsCatalog.Find(c => c != null && c.id == cs.carDataId);
+            data ??= market?.catalog.Find(c => c != null && c.id == cs.carDataId);
             if (data == null)
             {
-                Debug.LogWarning($"[LOAD] Машина с id={cs.carDataId} не найдена в каталоге — пропущена");
+                Debug.LogWarning($"[LOAD] РњР°С€РёРЅР° СЃ id={cs.carDataId} РЅРµ РЅР°Р№РґРµРЅР° РІ РєР°С‚Р°Р»РѕРіРµ вЂ” РїСЂРѕРїСѓС‰РµРЅР°");
                 continue;
             }
 
-            // Создаём "пустой" инстанс и вручную перезаписываем его поля
+            // РЎРѕР·РґР°С‘Рј "РїСѓСЃС‚РѕР№" РёРЅСЃС‚Р°РЅСЃ Рё РІСЂСѓС‡РЅСѓСЋ РїРµСЂРµР·Р°РїРёСЃС‹РІР°РµРј РµРіРѕ РїРѕР»СЏ
             CarInstance car = new CarInstance(data, cs.segment);
             car.conditionPercent = cs.conditionPercent;
             car.conditionName = cs.conditionName;
@@ -270,6 +239,9 @@ public class SaveManager : MonoBehaviour
                     defectName = GetDefectName((DefectType)ds.type),
                     baseRepairCost = ds.baseRepairCost,
                     sellBonus = ds.sellBonus,
+                    isRepairing = !ds.isFixed && ds.repairRemaining > 0,
+                    repairSecondsRemaining = ds.repairRemaining,
+                    repairDurationSeconds = ds.repairDuration,
                     isFixed = ds.isFixed
                 });
             }
@@ -277,30 +249,34 @@ public class SaveManager : MonoBehaviour
             p.garage.Add(car);
         }
 
-        Debug.Log($"[LOAD] Восстановлено машин: {p.garage.Count}");
+        Debug.Log($"[LOAD] Р’РѕСЃСЃС‚Р°РЅРѕРІР»РµРЅРѕ РјР°С€РёРЅ: {p.garage.Count}");
     }
 
     private string GetDefectName(DefectType type)
     {
         return type switch
         {
-            DefectType.Body => "Кузов",
-            DefectType.Engine => "Двигатель",
-            DefectType.Suspension => "Подвеска",
-            DefectType.Wheels => "Колёса",
-            DefectType.Interior => "Салон",
-            _ => "Дефект"
+            DefectType.Body => "РљСѓР·РѕРІ",
+            DefectType.Engine => "Р”РІРёРіР°С‚РµР»СЊ",
+            DefectType.Suspension => "РџРѕРґРІРµСЃРєР°",
+            DefectType.Wheels => "РљРѕР»С‘СЃР°",
+            DefectType.Interior => "РЎР°Р»РѕРЅ",
+            _ => "Р”РµС„РµРєС‚"
         };
     }
 
 
     public void WipeAll()
     {
-        // 1. Локально
+        // 1. Р›РѕРєР°Р»СЊРЅРѕ
+        YG2.saves.wheelDealerProfile = null;
         PlayerPrefs.DeleteKey(LOCAL_KEY);
+        PlayerPrefs.DeleteKey("wheeldealer_tutorial_started");
+        PlayerPrefs.DeleteKey("wheeldealer_tutorial_finished");
+        PlayerPrefs.DeleteKey("wheeldealer_tutorial_step");
         PlayerPrefs.Save();
 
-        // 2. Облако YG2
+        // 2. РћР±Р»Р°РєРѕ YG2
         YG2.SetState("cloud_money", 0);
         YG2.SetState("cloud_sales", 0);
         YG2.SetState("cloud_diag", 0);
@@ -314,8 +290,9 @@ public class SaveManager : MonoBehaviour
         YG2.SetState("cloud_missions_date", 0);
         YG2.SaveProgress();
 
-        // 3. Сбрасываем данные игрока в исходное состояние
+        // 3. РЎР±СЂР°СЃС‹РІР°РµРј РґР°РЅРЅС‹Рµ РёРіСЂРѕРєР° РІ РёСЃС…РѕРґРЅРѕРµ СЃРѕСЃС‚РѕСЏРЅРёРµ
         var p = PlayerData.Instance;
+        p.tutorial = new TutorialProgress();
         p.money = 25000;
         p.totalSalesCount = 0;
         p.diagnostLevel = 0;
@@ -326,13 +303,15 @@ public class SaveManager : MonoBehaviour
         p.lastHaggleSessionTick = -999;
         p.garage.Clear();
 
-        // Сбрасываем retention-систему (миссии, daily reward, достижения)
+        // РЎР±СЂР°СЃС‹РІР°РµРј retention-СЃРёСЃС‚РµРјСѓ (РјРёСЃСЃРёРё, daily reward, РґРѕСЃС‚РёР¶РµРЅРёСЏ)
         RetentionManager.Instance?.ResetAll();
+        RepairManager.Instance?.ResumeJobs();
+        TutorialManager.Instance?.Restart();
 
-        // 4. Обновляем интерфейс
+        // 4. РћР±РЅРѕРІР»СЏРµРј РёРЅС‚РµСЂС„РµР№СЃ
         UIManager.Instance?.UpdateTopBar();
         GarageManager.Instance?.RefreshGarage();
 
-        Debug.Log("[SAVE] Прогресс полностью сброшен");
+        Debug.Log("[SAVE] РџСЂРѕРіСЂРµСЃСЃ РїРѕР»РЅРѕСЃС‚СЊСЋ СЃР±СЂРѕС€РµРЅ");
     }
 }

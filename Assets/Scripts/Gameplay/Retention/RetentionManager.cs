@@ -206,6 +206,7 @@ public class RetentionManager : MonoBehaviour
         RaiseToast($"Награда за миссию: +{MissionReward(m):N0} ₽");
         CheckMoneyMilestone();
         Notify();
+        SaveManager.Instance?.SaveAll();
         return true;
     }
 
@@ -523,6 +524,7 @@ public class RetentionManager : MonoBehaviour
         RefreshDailyIfNeeded();
         AddMissionProgress(MissionType.InspectTwo, 1);
         Notify();
+        SaveManager.Instance?.SaveAll();
     });
 
     // Продажа машины. received — сколько получили, viaBuyer — через покупателя, fairValue — справедливая цена V.

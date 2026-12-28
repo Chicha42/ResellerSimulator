@@ -22,7 +22,12 @@ public class MarketCardUI : MonoBehaviour
         _marketManager = manager;
 
         textCarName.text = car.data.carName;
-        textCondition.text = $"Состояние: {car.conditionName}";
+        string[] zones = { "", "Эконом", "Бюджет", "Средний класс", "Премиум", "Суперкары" };
+        int zone = Mathf.Clamp(car.segment, 1, zones.Length - 1);
+        textCondition.enableAutoSizing = true;
+        textCondition.fontSizeMin = 14;
+        textCondition.fontSizeMax = 24;
+        textCondition.text = $"Зона {zone} «{zones[zone]}» · состояние: {car.conditionName}";
         
         // Получаем чистую строку "Дефекты: Кузов, Салон"
         textDefects.text = car.GetFormattedDefectsString(PlayerData.Instance.diagnostLevel);
@@ -32,10 +37,10 @@ public class MarketCardUI : MonoBehaviour
         buyButton.onClick.RemoveAllListeners();
         buyButton.onClick.AddListener(OnBuyClicked);
 
-        // Проверяем доступность кнопки
-        bool canAfford = PlayerData.Instance.money >= car.buyPrice;
+        // Попытка покупки даёт точное пояснение при нехватке денег или места.
         bool hasSpace = PlayerData.Instance.garage.Count < PlayerData.Instance.MaxGarageSlots;
-        buyButton.interactable = canAfford && hasSpace;
+        buyButton.interactable = true;
+        if (!hasSpace) TutorialManager.Instance?.ShowHintOnce("no-garage-slot", "Гараж заполнен. Продай машину или прокачай Гараж.");
     }
 
     private void OnBuyClicked()
